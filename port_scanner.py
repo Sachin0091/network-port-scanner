@@ -36,8 +36,12 @@ def scan_port(host: str, port: int, timeout: float) -> tuple[int, bool, str]:
 def parse_port_range(spec: str) -> list[int]:
     if "-" in spec:
         start, end = spec.split("-", 1)
-        return list(range(int(start), int(end) + 1))
-    return [int(p) for p in spec.split(",")]
+        ports = list(range(int(start), min(int(end), 65536) + 1))
+    else:
+        ports = [int(p) for p in spec.split(",")]
+    if not ports or min(ports) < 1 or max(ports) > 65535:
+        raise ValueError("ports must be between 1 and 65535, lowest first")
+    return ports
 
 
 def main():
@@ -53,13 +57,19 @@ def main():
     parser.add_argument("-w", "--workers", type=int, default=200, help="Number of concurrent worker threads")
     args = parser.parse_args()
 
+    if args.workers < 1 or args.timeout <= 0:
+        parser.error("workers and timeout must be greater than 0")
+    try:
+        ports = parse_port_range(args.ports)
+    except ValueError as e:
+        parser.error(f"invalid ports: {e}")
+
     try:
         target_ip = socket.gethostbyname(args.host)
     except socket.gaierror:
         print(f"Error: could not resolve host '{args.host}'", file=sys.stderr)
         sys.exit(1)
 
-    ports = parse_port_range(args.ports)
     print(f"Scanning {args.host} ({target_ip}) — {len(ports)} port(s)\n")
 
     open_ports = []
